@@ -1,0 +1,3 @@
+import {findExportIds,discoverExports} from './compat/runtime.ts';
+export function discoverStoreModuleIds(source:string):Array<[number,number]>{const ids=findExportIds(source,['useProviderSubagentStore','useSessionStore']);return ids?[[ids.useProviderSubagentStore,ids.useSessionStore]]:[];}
+export async function discoverWebStores(){const value=await discoverExports('subagent-panel-fix',['useProviderSubagentStore','useSessionStore'],v=>typeof (v.useProviderSubagentStore as any)?.getState==='function'&&typeof (v.useSessionStore as any)?.getState==='function');return {store:value.useProviderSubagentStore,session:value.useSessionStore};}
