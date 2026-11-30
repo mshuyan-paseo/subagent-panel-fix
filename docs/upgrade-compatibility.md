@@ -5,7 +5,7 @@
 ## Compatibility boundaries
 
 1. **Public Paseo plugin contracts**:
-   - `server.before("agent.create")` injects subagent usage policy with defensive `config.json` loading; if the host configuration format changes or fails to parse, the hook logs a warning and skips injection without blocking agent creation.
+   - `subagent-panel-fix` no longer registers an `agent.create` hook and does not inject or modify any session system prompt. Delegation policy belongs to the host and each session's own configuration.
    - `subagent-panel.task-state`, `subagent-panel.archive`, and `subagent-panel.native-report` RPC contracts use Zod validation and deduplicate unchanged mobile heartbeat reports.
    - Missing local OpenCode SQLite storage falls back to `[]` instead of throwing.
 2. **Private UI / store probing surfaces (most likely to change across Paseo upgrades)**:

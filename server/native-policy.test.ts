@@ -1,5 +1,8 @@
-import { expect, test } from "vitest";
-import { appendNativePolicy, nativeProviderIds } from "./native-policy";
+import { expect, test, vi } from "vitest";
+import type { PluginServerContext } from "@getpaseo/plugin/server";
+import contribute from "../index.server";
+import { nativeProviderIds } from "./native-policy";
+
 test("targets both native providers and their exact aliases without changing others", () => {
   expect(
     nativeProviderIds({
@@ -13,14 +16,30 @@ test("targets both native providers and their exact aliases without changing oth
     }),
   ).toEqual(["codex", "opencode", "codex-review", "oc-review", "nested"]);
 });
-test("adds an idempotent provider-specific instruction, preserving the original prompt", () => {
-  const a = appendNativePolicy("codex", "keep original");
-  expect(a).toContain("keep original");
-  expect(a).toContain("spawn_agent");
-  expect(a).toContain("create_agent");
-  expect(appendNativePolicy("codex", a)).toBe(a);
-  const b = appendNativePolicy("opencode", "existing");
-  expect(b).toContain("subagent");
-  expect(b).toContain("task");
-  expect(appendNativePolicy("claude", "existing")).toBe("existing");
+
+test("contribute never registers an agent.create hook or touches the session system prompt", () => {
+  const remove = () => {};
+  const handle = vi.fn();
+  const addHook = vi.fn(remove);
+  const on = vi.fn(remove);
+  const before = vi.fn(remove);
+  const server = {
+    handle,
+    addHook,
+    on,
+    before,
+    registerSettings: vi.fn(),
+    registerProvider: vi.fn(),
+    registerUsageSource: vi.fn(),
+    registerWorktreeManager: vi.fn(remove),
+  } as unknown as PluginServerContext;
+
+  const cleanup = contribute(server);
+
+  expect(before).not.toHaveBeenCalled();
+  expect(addHook).not.toHaveBeenCalledWith("agent.create", expect.anything());
+  expect(addHook).not.toHaveBeenCalledWith("agent.create.before", expect.anything());
+  expect(handle).toHaveBeenCalled();
+  expect(typeof cleanup).toBe("function");
+  cleanup();
 });

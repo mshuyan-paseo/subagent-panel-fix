@@ -7,7 +7,7 @@ import { archiveChildren, archiveNative, nativeDatabase, readNativeMetadata } fr
 import { readCodexParentLineage } from './server/native-lineage';
 import { createSessionReader } from "./server/session";
 import { createOpenCodeSessionReader } from "./server/opencode";
-import { appendNativePolicy, nativeProviderFamily } from "./server/native-policy";
+import { nativeProviderFamily } from "./server/native-policy";
 import { nativeClientReportRpc, nativeClientStatusRpc } from "./shared/native-report";
 import type { z } from "zod";
 
@@ -65,23 +65,6 @@ export default function contribute(server: PluginServerContext) {
     serverId: await readServerId(),
     reports: nativeReports,
   }));
-  const removeBeforeCreate = server.before("agent.create", async ({ request }) => {
-    try {
-      const providers = await readProviderConfigs();
-      const family = nativeProviderFamily(request.config.provider, providers as Parameters<typeof nativeProviderFamily>[1]);
-      if (!family) return;
-      return {
-        ...request,
-        config: {
-          ...request.config,
-          systemPrompt: appendNativePolicy(family, request.config.systemPrompt),
-        },
-      };
-    } catch (error) {
-      console.warn("[subagent-panel-fix] agent.create hook skipped due to error:", error instanceof Error ? error.message : String(error));
-      return;
-    }
-  });
   const read = createSessionReader(
     join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "sessions"),
   );
@@ -121,8 +104,5 @@ export default function contribute(server: PluginServerContext) {
   });
   return () => {
     cachedServerId = null;
-    if (typeof removeBeforeCreate === "function") {
-      removeBeforeCreate();
-    }
   };
 }
