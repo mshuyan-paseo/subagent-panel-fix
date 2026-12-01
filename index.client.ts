@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { installPanelFix } from "./client/web";
 import { Platform } from "react-native";
 import { startNativePanel } from "./client/native";
+import { installHistoryTimeline } from "./client/history-timeline";
 import {useRpc} from '@getpaseo/plugin/client';
 import {nativeClientReportRpc} from './shared/native-report';
 import { archiveChildrenRpc, taskStateRpc } from "./shared/contracts";
@@ -30,11 +31,22 @@ function PanelActivation({ theme, layout, client }: PluginSidebarItemProps & { c
   return null;
 }
 export default function contribute(client: PluginClientContext) {
-  if (Platform.OS === "ios" || Platform.OS === "android") return startNativePanel(client);
+  const removeHistoryTimeline = installHistoryTimeline(client);
+  if (Platform.OS === "ios" || Platform.OS === "android") {
+    const stopNativePanel = startNativePanel(client);
+    return () => {
+      stopNativePanel();
+      removeHistoryTimeline();
+    };
+  }
   const Component = (props: PluginSidebarItemProps) => PanelActivation({ ...props, client });
-  return client.addSidebarHeaderItem({
+  const removeSidebarItem = client.addSidebarHeaderItem({
     id: "subagent-panel-activation",
     title: "子 Agent 面板",
     Component,
   });
+  return () => {
+    removeSidebarItem();
+    removeHistoryTimeline();
+  };
 }

@@ -1,8 +1,9 @@
 import { DatabaseSync } from "node:sqlite";
-import { readdir, access } from "node:fs/promises";
+import { access } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { join, delimiter } from "node:path";
+import { codexHomeDir, latestStateDatabase } from "./codex-sqlite";
 export type Provider = "codex" | "opencode";
 export interface NativeMetadata { id:string; parentId:string|null; archived:boolean }
 export function metadataFromDatabase(path:string,provider:Provider,ids:string[]):NativeMetadata[] {
@@ -18,10 +19,9 @@ export function metadataFromDatabase(path:string,provider:Provider,ids:string[])
 }
 export async function nativeDatabase(provider:Provider):Promise<string>{
  if(provider==='opencode')return join(process.env.XDG_DATA_HOME??join(homedir(),'.local','share'),'opencode','opencode.db');
- const root=process.env.CODEX_HOME??join(homedir(),'.codex');
- const versions=(await readdir(root)).filter(n=>/^state_\d+\.sqlite$/.test(n)).sort((a,b)=>Number(b.match(/\d+/)![0])-Number(a.match(/\d+/)![0]));
- if(!versions[0])throw Error('Codex native state database unavailable');
- return join(root,versions[0]);
+ const database=await latestStateDatabase(codexHomeDir());
+ if(!database)throw Error('Codex native state database unavailable');
+ return database;
 }
 export async function readNativeMetadata(provider:Provider,ids:string[]){return metadataFromDatabase(await nativeDatabase(provider),provider,ids)}
 async function binary(provider:Provider){

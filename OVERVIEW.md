@@ -1,5 +1,7 @@
 # 子 Agent 面板修复
 
+2026-12-02：历史子 Agent 状态修复能力纯插件化回归（源自 codex-app-server-proxy 摸底，不含模型过滤，不包装 codex 启动命令，不改 Paseo config.json）。服务端证据读取器优先用最新 `state_N.sqlite` 的 `threads.rollout_path` 直接定位子线程 rollout，覆盖 `sessions/` 与 `archived_sessions/`（含磁盘上 `.jsonl.zst` 压缩归档而数据库仍记录明文路径的情形），路径严格限制在 Codex home 内；SQLite 不可用时降级为同时扫描两个目录。单文件 32MB 上限（压缩档解压输出同限）、`size:mtimeMs:ctimeMs` 签名缓存、2048 条 LRU、单次最多 2000 个 ID、last-event-wins 正确处理完成后重跑与中止；已归档但无明确终态的子线程兜底归一为 `canceled`。新增 `subagent-panel.history-state` RPC：从父 rollout 的结构化 `spawn_agent`/`SubAgentActivity`/collab 事件解析 `callId -> receiverThreadIds`（只取标识符，不读取 prompt 或消息正文），前端 hints 须通过原生 `thread_spawn` 父归属与 fork 谱系核验，按 daemon 规则聚合（任一 failed→failed，任一 canceled→canceled，全 completed→completed，否则不猜）。客户端用公开 `addTimelineTransformer`/`addTimelineRenderer`（特征检测，旧版安全降级，requirements 保持 >=0.15.0）把 `sub_agent` 工具项替换为纯静态载荷的纯 React Native 徽章卡片，按 `(host.id, agentId)` 共享 `useQuery`，仅在拿到核验终态证据时覆盖状态，流式期与无证据一律保留原状态；纯渲染期生效，不落库。原有桌面面板、胶囊同步、移动端面板、真实归档与 fork 谱系校验全部保留。
+
 2026-11-30：彻底移除 `agent.create` 钩子与 `[native-subagent-policy-v1]` 系统提示词注入，不再修改或注入任何会话系统提示词。插件职责纯粹聚焦子 Agent 面板展示、状态校正与原生归档，不干涉会话运行与委派策略。
 
 2026-11-17，0.4.5：移动端归档 RPC 增加 180 秒确认期限（覆盖服务端每批最多 5 项、每项原生命令最多 30 秒），状态查询增加 15 秒期限。回复丢失时停止未发送批次、解除等待并显示错误，再只读核对数据库确认的归档状态；不将超时当成功、不自动重试结果未知的写入。迟到回复不能直接隐藏记录；面板卸载时清理期限计时器。已复现旧实现无限等待和状态刷新锁死，并增加超时、迟到回复及卸载回归。
@@ -14,7 +16,7 @@
 
 插件不再向新建的 Codex/OpenCode 会话注入原生委派策略，也不修改会话系统提示词；委派规则由宿主与会话自身配置决定。Paseo 对这两种提供商移除 create_agent 工具目录入口，保留查询、终止、历史归档等已有管理工具。已有托管会话保留，不转换或删除。正在运行的会话保留启动时的工具目录；不强制刷新它们。
 
-状态校正分两条原生数据路径：Codex 读取本机 JSONL 的最新 task_started/task_complete/turn_aborted；OpenCode 2.x 以只读 SQLite 查询 session_v2 和 session_pending 元数据。缺失、未知或不能证明当前终态的状态保持不变，不以运行时长猜测完成，不读取消息正文或凭据。OpenCode 1.x 不套用 2.x 数据库规则，继续由 Paseo 原生适配上报。
+状态校正分两条原生数据路径：Codex 优先经最新 `state_N.sqlite` 的 `threads.rollout_path` 定位本机 JSONL（含 `archived_sessions/` 的 zstd 压缩归档），读取最新 task_started/task_complete/turn_aborted，数据库不可用时降级扫描 `sessions/` 与 `archived_sessions/`；OpenCode 2.x 以只读 SQLite 查询 session_v2 和 session_pending 元数据。缺失、未知或不能证明当前终态的状态保持不变，不以运行时长猜测完成，不读取消息正文或凭据；已归档且无明确终态的 Codex 子线程按 daemon 语义归一为 canceled。OpenCode 1.x 不套用 2.x 数据库规则，继续由 Paseo 原生适配上报。
 
 桌面状态同步使用此版本客户端内部模块 4842/3386，先验证导出形状和 daemon 身份。原生移动端通过 SDK composer pill 渲染 React Native 面板，验证宿主组件属性、主机及会话归属后替换原入口，复用宿主打开和托管归档回调；形状不支持时保留原入口。两端共用 task-state RPC，迟到或跨主机响应不覆盖当前状态。按用户要求，版本声明为 >=0.13.2，无上限；实际验证版本为0.13.2，升级时需重新核对内部适配。无法读取的记录保持原状态；远端未安装该插件时保持远端状态。托管 agent 使用 Paseo 自身状态。
 

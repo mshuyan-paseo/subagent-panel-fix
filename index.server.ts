@@ -2,9 +2,11 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { taskStateRpc, archiveChildrenRpc } from "./shared/contracts";
+import { taskStateRpc, archiveChildrenRpc, historyStateRpc } from "./shared/contracts";
 import { archiveChildren, archiveNative, nativeDatabase, readNativeMetadata } from './server/native-archive';
 import { readCodexParentLineage } from './server/native-lineage';
+import { codexHomeDir } from './server/codex-sqlite';
+import { createHistoryStateReader } from './server/history-state';
 import { createSessionReader } from "./server/session";
 import { createOpenCodeSessionReader } from "./server/opencode";
 import { nativeProviderFamily } from "./server/native-policy";
@@ -65,9 +67,9 @@ export default function contribute(server: PluginServerContext) {
     serverId: await readServerId(),
     reports: nativeReports,
   }));
-  const read = createSessionReader(
-    join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "sessions"),
-  );
+  const codexHome = codexHomeDir();
+  const read = createSessionReader(codexHome);
+  const readHistory = createHistoryStateReader(codexHome);
   const readOpenCode = createOpenCodeSessionReader(
     join(
       process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"),
@@ -83,6 +85,30 @@ export default function contribute(server: PluginServerContext) {
     archivedIds: await readNativeMetadata(provider, ids).then(rows => rows.filter(r => r.archived).map(r => r.id)).catch(() => undefined),
     states: await readStates(provider, ids),
   }));
+  server.handle(historyStateRpc, async (input, { paseo }) => {
+    const serverId = await readServerId();
+    const parent = (await paseo.agents.ref(input.agentId).refresh())?.agent;
+    const parentNativeId = parent?.persistence?.nativeHandle ?? parent?.persistence?.sessionId;
+    if (!parent || !parentNativeId) return { serverId, supported: false, states: [] };
+    const providers = await readProviderConfigs();
+    // Historical native evidence exists only for the Codex provider family.
+    if (nativeProviderFamily(parent.provider, providers as Parameters<typeof nativeProviderFamily>[1]) !== "codex")
+      return { serverId, supported: false, states: [] };
+    try {
+      const states = await readHistory({
+        parentNativeId,
+        callIds: input.callIds,
+        hints: input.hints,
+      });
+      return { serverId, supported: true, states };
+    } catch (error) {
+      console.warn(
+        "[subagent-panel-fix] History state unavailable:",
+        error instanceof Error ? error.message : String(error),
+      );
+      return { serverId, supported: true, states: [] };
+    }
+  });
   server.handle(archiveChildrenRpc, async (input, { paseo }) => {
     const parent = (await paseo.agents.ref(input.parentAgentId).refresh())?.agent;
     const parentNativeId = parent?.persistence?.nativeHandle ?? parent?.persistence?.sessionId;

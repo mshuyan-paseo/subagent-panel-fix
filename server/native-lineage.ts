@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { open, realpath } from "node:fs/promises";
-import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { codexHomeDir, isContainedPath } from "./codex-sqlite";
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const LIMIT = 100;
@@ -37,7 +37,7 @@ export async function resolveForkLineage(
 export async function readCodexParentLineage(
   current: string,
   databasePath: string,
-  codexHome = process.env.CODEX_HOME ?? join(homedir(), ".codex"),
+  codexHome = codexHomeDir(),
 ): Promise<string[]> {
   const roots = await Promise.all(["sessions", "archived_sessions"].map(async name => {
     const root = join(codexHome, name);
@@ -51,10 +51,8 @@ export async function readCodexParentLineage(
       if (!row || typeof row.rollout_path !== "string")
         throw Error("Codex fork ancestor metadata is unavailable");
       const file = await realpath(row.rollout_path);
-      if (!roots.some(root => {
-        const child = relative(root, file);
-        return child !== "" && !isAbsolute(child) && child !== ".." && !child.startsWith("..\\") && !child.startsWith("../");
-      })) throw Error("Codex fork metadata is outside the session directories");
+      if (!roots.some(root => isContainedPath(root, file)))
+        throw Error("Codex fork metadata is outside the session directories");
       const handle = await open(file, "r");
       try {
         const buffer = Buffer.alloc(MAX_METADATA_BYTES + 1);
