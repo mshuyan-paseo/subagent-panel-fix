@@ -1,6 +1,8 @@
 {
   "id": "subagent-panel-fix",
   "name": "子 Agent 面板修复",
-  "description": "为 Codex/OpenCode 原生子 Agent 提供状态同步、长标题布局和统一原生归档，不干涉会话运行与委派策略。",
-  "requirements": { "paseo": ">=0.15.0" }
+  "description": "v0.4.6 · 为 Codex/OpenCode 原生子 Agent 提供状态同步、长标题布局和统一原生归档，不干涉会话运行与委派策略。",
+  "requirements": {
+    "paseo": ">=0.15.0"
+  }
 }
